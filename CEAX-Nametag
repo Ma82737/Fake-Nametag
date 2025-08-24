@@ -1,0 +1,206 @@
+--// === CLIENT-SIDE NAMETAG (Codex Executor Uyumlu) ===
+--// @vetere: v1.3 – sadece yerel (client) görünür, sunucuya yazmaz
+
+-- ======= ÖZELLEŞTİRME =======
+getgenv().NametagConfig = {
+    Enabled        = true,
+    ShowSelf       = true,          -- kendi ismini de göster
+    MaxDistance    = 250,           -- bu mesafeden sonra gizle
+    AlwaysOnTop    = true,          -- duvar arkasında da görünür
+    Size           = UDim2.fromOffset(200, 64),
+    StudsOffset    = Vector3.new(0, 2.6, 0), -- kafanın üstüne mesafe
+
+    Name = {
+        Text       = "Vetrexan20",  -- ismi kendin belirlemek istersen doldur; boş bırakılırsa oyuncu adı
+        Color      = Color3.fromRGB(255, 191, 0), -- sarı
+        Stroke     = Color3.fromRGB(60, 40, 0),
+        StrokeThk  = 2,
+        Font       = Enum.Font.GothamBold,
+        TextSize   = 24,
+    },
+
+    Rank = {
+        Line1Text  = "OF-1/B Teğmen",
+        Line1Color = Color3.fromRGB(255,255,255),
+        Line2Text  = "Ordu Subayları",
+        Line2Color = Color3.fromRGB(220, 32, 32),
+        Font       = Enum.Font.GothamSemibold,
+        TextSize   = 18,
+        Stroke     = Color3.fromRGB(0,0,0),
+        StrokeThk  = 2,
+        Gap        = -2,            -- ad ile rütbe arası
+    },
+
+    Icon = {
+        Enabled = true,
+        Emoji   = "⚔️",             -- ufak simge; ismi yanında görünür
+        Size    = 18,
+    },
+
+    Highlight = {                   -- isteğe bağlı çevre parlama
+        Enabled = true,
+        FillTransparency = 1,
+        OutlineTransparency = 0,
+        OutlineColor = Color3.fromRGB(255, 191, 0)
+    },
+
+    Keybind = Enum.KeyCode.RightShift -- aç/kapa
+}
+-- ===== END CUSTOMIZATION =====
+
+local cfg = getgenv().NametagConfig
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local LocalPlayer = Players.LocalPlayer
+
+-- yardımcı: güvenli bekleme
+local function w(t)local s=task.wait(t or 0)return s end
+
+-- highlight oluştur
+local function makeHighlight(model)
+    if not cfg.Highlight.Enabled then return nil end
+    local h = Instance.new("Highlight")
+    h.FillTransparency = cfg.Highlight.FillTransparency
+    h.OutlineTransparency = cfg.Highlight.OutlineTransparency
+    h.OutlineColor = cfg.Highlight.OutlineColor
+    h.Adornee = model
+    h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    h.Name = "_NT_Highlight"
+    h.Parent = model
+    return h
+end
+
+-- billboard + 2 satır text
+local function makeTag(character, player)
+    local head = character:FindFirstChild("Head")
+    if not head then return end
+
+    -- eskiyi temizle
+    local old = head:FindFirstChild("_NT_BBG")
+    if old then old:Destroy() end
+
+    local bbg = Instance.new("BillboardGui")
+    bbg.Name = "_NT_BBG"
+    bbg.AlwaysOnTop = cfg.AlwaysOnTop
+    bbg.LightInfluence = 0
+    bbg.Size = cfg.Size
+    bbg.StudsOffset = cfg.StudsOffset
+    bbg.MaxDistance = cfg.MaxDistance
+    bbg.Parent = head
+
+    local frame = Instance.new("Frame", bbg)
+    frame.BackgroundTransparency = 1
+    frame.Size = UDim2.fromScale(1,1)
+
+    -- İSİM
+    local nameLabel = Instance.new("TextLabel", frame)
+    nameLabel.BackgroundTransparency = 1
+    nameLabel.Size = UDim2.fromScale(1, 0.55)
+    nameLabel.Position = UDim2.fromScale(0,0)
+    nameLabel.Font = cfg.Name.Font
+    nameLabel.TextSize = cfg.Name.TextSize
+    local nm = (cfg.Name.Text and #cfg.Name.Text>0) and cfg.Name.Text or (player and player.Name or "Player")
+    if cfg.Icon.Enabled and cfg.Icon.Emoji and #cfg.Icon.Emoji>0 then
+        nm = string.format("%s  %s", nm, cfg.Icon.Emoji)
+    end
+    nameLabel.Text = nm
+    nameLabel.TextColor3 = cfg.Name.Color
+    nameLabel.TextStrokeTransparency = 0
+    nameLabel.TextStrokeColor3 = cfg.Name.Stroke
+    nameLabel.TextStrokeThickness = cfg.Name.StrokeThk
+
+    -- RÜTBE – 2 satır
+    local rank1 = Instance.new("TextLabel", frame)
+    rank1.BackgroundTransparency = 1
+    rank1.Size = UDim2.fromScale(1, 0.22)
+    rank1.Position = UDim2.fromScale(0, 0.55) + UDim2.fromOffset(0, cfg.Rank.Gap)
+    rank1.Font = cfg.Rank.Font
+    rank1.TextSize = cfg.Rank.TextSize
+    rank1.Text = cfg.Rank.Line1Text
+    rank1.TextColor3 = cfg.Rank.Line1Color
+    rank1.TextStrokeTransparency = 0
+    rank1.TextStrokeColor3 = cfg.Rank.Stroke
+    rank1.TextStrokeThickness = cfg.Rank.StrokeThk
+
+    local rank2 = Instance.new("TextLabel", frame)
+    rank2.BackgroundTransparency = 1
+    rank2.Size = UDim2.fromScale(1, 0.23)
+    rank2.Position = UDim2.fromScale(0, 0.77)
+    rank2.Font = cfg.Rank.Font
+    rank2.TextSize = cfg.Rank.TextSize
+    rank2.Text = cfg.Rank.Line2Text
+    rank2.TextColor3 = cfg.Rank.Line2Color
+    rank2.TextStrokeTransparency = 0
+    rank2.TextStrokeColor3 = cfg.Rank.Stroke
+    rank2.TextStrokeThickness = cfg.Rank.StrokeThk
+
+    -- hizalama
+    for _,l in ipairs({nameLabel, rank1, rank2}) do
+        l.TextXAlignment = Enum.TextXAlignment.Center
+        l.TextYAlignment = Enum.TextYAlignment.Center
+        l.RichText = true
+    end
+
+    -- highlight
+    makeHighlight(character)
+
+    -- mesafe/yaşam kontrolü
+    local conn
+    conn = RunService.RenderStepped:Connect(function()
+        if not cfg.Enabled then bbg.Enabled = false return end
+        if not character.Parent then
+            if conn then conn:Disconnect() end
+            bbg:Destroy()
+            return
+        end
+        local hrp = character:FindFirstChild("HumanoidRootPart")
+        local cam = workspace.CurrentCamera
+        if not (hrp and cam) then return end
+        local dist = (cam.CFrame.Position - hrp.Position).Magnitude
+        bbg.Enabled = dist <= (cfg.MaxDistance or 250)
+    end)
+end
+
+local function setupPlayer(p)
+    if (p == LocalPlayer and not cfg.ShowSelf) then return end
+    local function onChar(char)
+        w(0.1)
+        pcall(function() makeTag(char, p) end)
+    end
+    if p.Character then onChar(p.Character) end
+    p.CharacterAdded:Connect(onChar)
+end
+
+-- toggle
+local tb = false
+game:GetService("UserInputService").InputBegan:Connect(function(io, gpe)
+    if gpe then return end
+    if io.KeyCode == cfg.Keybind then
+        cfg.Enabled = not cfg.Enabled
+        tb = not tb
+    end
+end)
+
+-- mevcut + yeni oyuncular
+for _,plr in ipairs(Players:GetPlayers()) do
+    setupPlayer(plr)
+end
+Players.PlayerAdded:Connect(setupPlayer)
+
+-- güvenli temizleyici (sunucuya etki etmez)
+local function cleanupDead(character)
+    local hum = character:FindFirstChildOfClass("Humanoid")
+    if hum then
+        hum.Died:Connect(function()
+            local head = character:FindFirstChild("Head")
+            if head then
+                local b = head:FindFirstChild("_NT_BBG"); if b then b:Destroy() end
+            end
+            local h = character:FindFirstChild("_NT_Highlight"); if h then h:Destroy() end
+        end)
+    end
+end
+for _,p in ipairs(Players:GetPlayers()) do
+    if p.Character then cleanupDead(p.Character) end
+    p.CharacterAdded:Connect(cleanupDead)
+end
